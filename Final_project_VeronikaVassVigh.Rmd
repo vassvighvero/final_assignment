@@ -1,0 +1,125 @@
+---
+title: "Final project EPLP"
+author: "Veronika Vas-Vigh"
+date: "2026-12-16"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(stringr)
+library(readxl)
+library(ggplot2)
+```
+# Introduction
+The dataset covers the duration and financial benefits of maternity and parental leave policies in 21 European countries over the period 1970–2024.
+
+Spitzer, S., Lemoine, A., Song, Z., Reiter, C., Greulich, A., Herlitz, A., Bártová, A., Brini, E., Dančíková, Z., Galdauskaitė, D., González, L., Hatzivarnava-Kazassi, E., Honkaniemi, H., Juárez, SP, Kaldager Hart, R., Kristiansen, I. L., Kurowska, A., Pall, K., Pertold-Gebicka, B., Rakar, T., Räsänen, T., Rentzou, K., Romero Balsas, P., Schmidt, E., Thil, L., Tuda, D., Vargha, L., Vignoli, D., Wagner, S. & Wrohlich, K. (2025). The European Parenting Leave Policies (EPLP) Dataset. Zenodo. https://doi.org/10.5281/zenodo.16564541
+
+
+## Load dataset
+
+```{r}
+eplp_data <- read_excel(
+  "C:/Users/BI/Downloads/EPLP_Dataset_Workbook_v2.xlsx", sheet = "Dataset")
+glimpse(eplp_data)
+```
+For the analysis I focus on the last 30 years (1995–2024) to examine recent trends in the development of paid parental leave policies and assess whether these reflect a shift towards greater gender equality in this one particular measure. As parental leave can generally be taken by either parent, the analysis will focus exclusively on variables relating to parental leave, i.e. those beginning with "par". According to the codebok: "Dimension 1 (par1) identifies the paid parental leave scheme with the longest possible duration, regardless of the benefit type provided during this period. Unpaid
+parental leave is not considered." 
+The analysis therefore focuses on the following variable: par1_ld (leave duration), par2_fr (flat-rate benefit), par1_rr (replacement rate), par1_cap (monthly cap, where benefits are calculated as a replacement rate), par1_for_whom, par1_second_parent, par1_work and par1_later.
+
+# Filter the dataset
+
+```{r}
+par_data <- eplp_data %>%
+  filter(year >= 1995, year <= 2024) %>%
+  select(
+    country,
+    year,
+    par1_ld,
+    par1_fr,
+    par1_rr,
+    par1_cap,
+    par1_for_whom,
+    par1_second_parent,
+    par1_work,
+    par1_later, 
+    currency)
+
+view(par_data)
+```
+
+# Exclude countries with no paid parental leave
+
+I am interested in the changes in the paid parental leave, I therefore exclude countries in which par1_ld = 0. 
+
+```{r}
+sum(par_data$par1_ld == 0)
+
+paid_par_data <- par_data %>%
+group_by(country) %>%
+  filter(!any(par1_ld == 0)) %>%
+  ungroup()
+
+glimpse(paid_par_data)
+```
+
+
+# Exploratory data analysis
+
+## Development of leave duration between 1995 and 2024
+
+```{r}
+summary(paid_par_data$par1_ld)
+
+ggplot(paid_par_data, aes(x=year, y=par1_ld))+
+  geom_line(linewidth = 0.7, colour = "darkgreen") +
+  facet_wrap(~ country, ncol = 4, axes = "all", axis.labels = "all") +
+  labs(
+    title = "Paid Parental Leave Duration by Country (1995–2024)",
+    x = "Year",
+    y = "Parental leave duration (weeks)") +
+  theme_minimal() + 
+  theme(
+    plot.title = element_text(size = 16, face = "bold"),
+    strip.text = element_text(size = 12, face = "bold"),
+    axis.text.x = element_text(size = 7),
+    axis.text.y = element_text(size = 7),
+    axis.title = element_text(size = 12))
+
+```
+
+
+The leave duration varies across countries with the minimum being 2 weeks and maximum being 156 weeks. The average paid parental leave duration is 64 weeks and the median 46 weeks. Hungary had the largest decrease in paid parental leave duration over the years, while Austria's long parental leave remained constatly at around 100 weeks.
+
+## Development of additional time for second parent 
+
+
+```{r}
+paid_par_data %>%
+  count(par1_for_whom, sort = TRUE)
+
+summary(paid_par_data$par1_second_parent)
+```
+
+
+```{r}
+ggplot(paid_par_data, aes(x = year, y = par1_second_parent))+
+  geom_line(linewidth = 1, colour = "orange")+
+  facet_wrap(~ country, ncol = 4, axes = "all", axis.labels = "all")+
+  labs(
+    title = "Changes in Second-Parent Entitlements Over Time",
+    x = "Year",
+    y = "Additional time for second parent (weeks)")+
+  theme_minimal()+
+  theme(
+    plot.title = element_text(size = 16, face = "bold"),
+    strip.text = element_text(size = 12, face = "bold"),
+    axis.text.x = element_text(size = 7),
+    axis.text.y = element_text(size = 7),
+    axis.title = element_text(size = 12))
+```
+
