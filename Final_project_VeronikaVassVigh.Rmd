@@ -13,22 +13,25 @@ library(tidyverse)
 library(stringr)
 library(readxl)
 library(ggplot2)
+library(broom)
+library(ggfortify)
 ```
-# Introduction
+# Summary
 The dataset covers the duration and financial benefits of maternity and parental leave policies in 21 European countries over the period 1970–2024.
 
 Spitzer, S., Lemoine, A., Song, Z., Reiter, C., Greulich, A., Herlitz, A., Bártová, A., Brini, E., Dančíková, Z., Galdauskaitė, D., González, L., Hatzivarnava-Kazassi, E., Honkaniemi, H., Juárez, SP, Kaldager Hart, R., Kristiansen, I. L., Kurowska, A., Pall, K., Pertold-Gebicka, B., Rakar, T., Räsänen, T., Rentzou, K., Romero Balsas, P., Schmidt, E., Thil, L., Tuda, D., Vargha, L., Vignoli, D., Wagner, S. & Wrohlich, K. (2025). The European Parenting Leave Policies (EPLP) Dataset. Zenodo. https://doi.org/10.5281/zenodo.16564541
 
+The analysis first includes exploratory data analysis on data from the last 30 years for countries with paid parental leave. 
+The linear regression models look at the relationship of the leave duration and the benefit levels (both flat rate and income replacement benefits).
 
-## Load dataset
+# Load dataset
 
 ```{r}
 eplp_data <- read_excel(
   "C:/Users/BI/Downloads/EPLP_Dataset_Workbook_v2.xlsx", sheet = "Dataset")
 glimpse(eplp_data)
 ```
-For the analysis I focus on the last 30 years (1995–2024) to examine recent trends in the development of paid parental leave policies and assess whether these reflect a shift towards greater gender equality in this one particular measure. As parental leave can generally be taken by either parent, the analysis will focus exclusively on variables relating to parental leave, i.e. those beginning with "par". According to the codebok: "Dimension 1 (par1) identifies the paid parental leave scheme with the longest possible duration, regardless of the benefit type provided during this period. Unpaid
-parental leave is not considered." 
+For the exploratory data analysis I focus on the last 30 years (1995–2024) to examine recent trends in the development of paid parental leave policies and assess whether these reflect a shift towards greater gender equality in this one particular measure. As parental leave can generally be taken by either parent, the analysis will focus exclusively on variables relating to parental leave, i.e. those beginning with "par". According to the codebok: "Dimension 1 (par1) identifies the paid parental leave scheme with the longest possible duration, regardless of the benefit type provided during this period. Unpaid parental leave is not considered." 
 The analysis therefore focuses on the following variable: par1_ld (leave duration), par2_fr (flat-rate benefit), par1_rr (replacement rate), par1_cap (monthly cap, where benefits are calculated as a replacement rate), par1_for_whom, par1_second_parent, par1_work and par1_later.
 
 # Filter the dataset
@@ -93,25 +96,51 @@ ggplot(paid_par_data, aes(x=year, y=par1_ld))+
 ```
 
 
-The leave duration varies across countries with the minimum being 2 weeks and maximum being 156 weeks. The average paid parental leave duration is 64 weeks and the median 46 weeks. Hungary had the largest decrease in paid parental leave duration over the years, while Austria's long parental leave remained constatly at around 100 weeks.
+The leave duration varies across countries with the minimum being 2 weeks and maximum being 156 weeks. The average paid parental leave duration is 64 weeks and the median 46 weeks. Hungary had the largest decrease in paid parental leave duration over the years, while Austria's long parental leave remained constatly more than 100 weeks.Italy and Slovenia show no change in the duration over the 30-year period.
 
-## Development of additional time for second parent 
+## Eligibility to paid parental leave 
 
 
 ```{r}
-paid_par_data %>%
-  count(par1_for_whom, sort = TRUE)
 
-summary(paid_par_data$par1_second_parent)
+whom_data <- paid_par_data %>%
+  filter(year >= 1995, year <= 2024, par1_for_whom %in% c("either", "mothers")) %>%
+  count(year, country, par1_for_whom) %>%
+  group_by(year, country) %>%
+  mutate(proportion = n / sum(n)) %>%
+  ungroup()
+
+ggplot(whom_data, aes(x = factor(year), y = proportion, fill = par1_for_whom)) +
+  geom_col(position = "fill") +
+  scale_y_continuous(labels = scales::percent) +
+  scale_x_discrete(breaks = as.character(seq(1995, 2025, by = 5)))+
+  labs(
+    title = "Parental Leave Eligibility 1995-2024",
+    x = "Year",
+    y = "Proportion of countries",
+    fill = "Eligible parent") +
+  scale_fill_manual(values = c("either" = "lightgreen","mothers" = "darkgreen"))+
+  theme_minimal()+
+  theme(
+    plot.title = element_text(size = 16, face = "bold"),
+    strip.text = element_text(size = 12, face = "bold"),
+    axis.text.x = element_text(size = 7),
+    axis.text.y = element_text(size = 7),
+    axis.title = element_text(size = 12))
+    
 ```
+While most of the countries that provided paid parental leave provided it to either parent throughout the analyzed period, only mothers were eligible in some of the countries at the end of the 90s, beginning of 2000s. Either parent is eligible for paid parental leave in all the examined countries since 2002.
 
+## Development of additional time for second parent
 
 ```{r}
+summary(paid_par_data$par1_second_parent)
+
 ggplot(paid_par_data, aes(x = year, y = par1_second_parent))+
-  geom_line(linewidth = 1, colour = "orange")+
+  geom_line(linewidth = 1, colour = "darkgreen")+
   facet_wrap(~ country, ncol = 4, axes = "all", axis.labels = "all")+
   labs(
-    title = "Changes in Second-Parent Entitlements Over Time",
+    title = "Changes in Second-Parent Entitlements 1995-2024",
     x = "Year",
     y = "Additional time for second parent (weeks)")+
   theme_minimal()+
@@ -122,4 +151,92 @@ ggplot(paid_par_data, aes(x = year, y = par1_second_parent))+
     axis.text.y = element_text(size = 7),
     axis.title = element_text(size = 12))
 ```
+Additional time for second parent appears quite recently in most of the included EU countries with paid parental leave. Exceptions are Estonia and Norway (not an EU member state) where no change can be observed. This is in line with the 2019 EU directive on work-life balance for parents and carers (2019/1158) - "Directive extends from one to two months the minimum period of parental leave which cannot be transferred from one parent to the other in order to encourage fathers to take parental leave". (Source: https://eur-lex.europa.eu/eli/dir/2019/1158/oj/eng)
+
+
+
+# Linear regressions
+
+## The relationship between parental leave duration and flat rate financial benefit
+
+The relationship between the length of the leave and the flat rate benefit amount is tested using linear regression. Since not all the 11 countries are in the eurozone, the data used in the regression are limited to just those that have EUR as their currency. This largely limits the number of observations in the model.
+
+```{r}
+
+paid_par_data %>%
+  count(currency, sort = TRUE)
+
+paid_par_data <- paid_par_data %>%
+  mutate(currency = case_when(currency %in% c("Euro", "Euro (EUR)") ~ "EUR",
+      TRUE ~ currency))
+
+euro_data <- paid_par_data %>%
+  filter(currency == "EUR")
+
+ggplot(euro_data, aes(x = par1_fr, y = par1_ld))+
+  geom_point()+
+  geom_smooth(method = "lm", se = TRUE)
+
+mdl_fr_ld <- lm(par1_ld ~ par1_fr, data = euro_data)
+summary(mdl_fr_ld)
+glance(mdl_fr_ld)%>%
+pull(r.squared)
+```
+
+The results suggest that, among the included Eurozone countries those with higher flat-rate benefits tend to have longer parental leave entitlements.
+This regression provides some evidence that financial generosity and leave duration are related. The flat rate benefit amount explains 42.6% of the variation in parental leave duration.
+
+### Model fit
+```{r}
+autoplot(mdl_fr_ld, which = 1:3, nrow = 3, ncol = 1)
+```
+The regression diagnostic plots indicate that the assumptions of the linear regression model are violated. The Residuals vs Fitted plot shows that the residuals are mostly above 0. The Normal Q-Q plot shows substantial deviations from the reference line, suggesting that the residuals are not normally distributed. Additionally, the Scale-Location plot suggests heteroscedasticity.
+
+## The relationship between parental leave duration and the replacement rate of benefit
+
+Since the replacement rate is recorded as a percentage of previous earnings, the dataset used includes all the countries without missing or unavailable data.
+
+```{r}
+
+eplp_data_rr <- eplp_data %>%
+  mutate(
+    par1_rr = na_if(par1_rr, -98),
+    par1_rr = na_if(par1_rr, -99))
+
+ggplot(eplp_data_rr, aes(x = par1_rr , y = par1_ld))+
+  geom_point()+
+  geom_smooth(method = "lm", se = TRUE)
+
+mdl_rr_ld <- lm(par1_ld ~ par1_rr, data = eplp_data_rr)
+summary(mdl_rr_ld)
+glance(mdl_rr_ld) %>%
+pull(r.squared)
+```
+The relationship between the replacement rate and the duration of the leave is not significant.
+
+The following model controls for the country and year.
+
+```{r}
+incl_controls <- lm(par1_ld ~ par1_rr + factor(country) + factor(year),
+  data = eplp_data_rr)
+
+summary(incl_controls)
+glance(incl_controls) %>%
+pull(r.squared)
+```
+
+The model including the replacement rate, country and year controls, explains around 65% of the variation in parental leave duration. The controlled model reveals a negative and statistically significant association. This suggests that, when differences between countries and years are taken into account, higher replacement rates are associated with shorter parental leave duration.
+
+### Model fit
+```{r}
+autoplot(incl_controls, which = 1:3, nrow = 3, ncol = 1)
+```
+The regression diagnostic plots suggest that the model satisfies the linearity assumption better than the first regression, as the Residuals vs Fitted plot shows a relatively flat trend around zero. The Normal Q-Q plot indicates that the residuals are not normally distributed, particularly in the tails. Furthermore, the Scale-Location plot suggests possible heteroscedasticity
+
+
+# Conclusion
+
+The findings suggest that European parental leave policies have developed towards greater formal recognition of both parents as eligible caregivers. The introduction and expansion of additional entitlements for second parents may represent an important step towards a more equal distribution of childcare responsibilities. However, formal eligibility and policy entitlements do not necessarily translate into equal uptake of parental leave by mothers and fathers. The dataset therefore allows us to examine changes in the policy framework, but not whether these changes have resulted in greater equality in practice.
+
+There are also limitations to this analysis. The exclusion of countries without paid parental leave means that the findings cannot represent the full diversity of European parental leave systems. Furthermore, the flat-rate regression was restricted to observations using the euro, limiting its sample size and comparability. The regression diagnostics also suggest that some model assumptions are not satisfied. 
 
